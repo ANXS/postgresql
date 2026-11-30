@@ -1,0 +1,66 @@
+---
+# Checks that the role did what tests/vars.yml asks for, not only that it ran.
+
+- hosts: all
+  become: yes
+  gather_facts: true
+
+  vars_files:
+    - ../../tests/vars.yml
+
+  vars:
+    psql: "{{ ('/usr/pgsql-' ~ postgresql_version ~ '/bin/psql') if ansible_facts.os_family == 'RedHat' else 'psql' }}"
+    # As the admin user over the Unix socket (peer authentication)
+    psql_admin: "{{ psql }} -p {{ postgresql_port }} -X -tA -v ON_ERROR_STOP=1"
+    # Over TCP, so that pg_hba.conf asks for a password (md5 / scram-sha-256)
+    psql_tcp: "{{ psql }} -h 127.0.0.1 -p {{ postgresql_port }} -X -tA -v ON_ERROR_STOP=1"
+
+  tasks:
+    - name: PostgreSQL listens on the expected port
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: "{{ postgresql_port }}"
+        timeout: 30
+
+    - name: Log in with each user's password
+      ansible.builtin.command: "{{ psql_tcp }} -U {{ item.user }} -d foobar -c 'SELECT current_user'"
+      environment:
+        PGPASSWORD: "{{ item.password }}"
+      register: login
+      changed_when: false
+      failed_when: login.rc != 0 or login.stdout != item.user
+      loop:
+        - { user: baz, password: baz-secret }   # set with 'password' (SCRAM hash)
+        - { user: zab, password: zab-secret }   # set with 'pass' (plain text)
+
+    - name: A wrong password is rejected
+      ansible.builtin.command: "{{ psql_tcp }} -U baz -d foobar -c 'SELECT 1'"
+      environment:
+        PGPASSWORD: wrong-password
+      register: bad_login
+      changed_when: false
+      failed_when: bad_login.rc == 0
+
+    - name: Read roles, databases, schemas and extensions
+      ansible.builtin.command: "{{ psql_admin }} -d {{ item.db }} -c \"{{ item.sql }}\""
+      become_user: "{{ postgresql_admin_user | default('postgres') }}"
+      register: state
+      changed_when: false
+      loop:
+        - { key: roles, db: postgres, sql: "SELECT string_agg(rolname, ',' ORDER BY rolname) FROM pg_roles WHERE rolname IN ('baz', 'zab', 'zabaz', 'foo')" }
+        - { key: databases, db: postgres, sql: "SELECT string_agg(datname || ':' || pg_get_userbyid(datdba), ',' ORDER BY datname) FROM pg_database WHERE datname IN ('foobar', 'qux')" }
+        - { key: schemas, db: foobar, sql: "SELECT string_agg(nspname || ':' || pg_get_userbyid(nspowner), ',') FROM pg_namespace WHERE nspname = 'acme'" }
+        - { key: extensions, db: foobar, sql: "SELECT string_agg(extname, ',') FROM pg_extension WHERE extname = 'pg_trgm'" }
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Roles, databases, schemas and extensions are as configured
+      ansible.builtin.assert:
+        that:
+          - result.roles == 'baz,zab,zabaz'          # foo is absent
+          - result.databases == 'foobar:baz'         # qux is absent
+          - result.schemas == 'acme:baz'
+          - result.extensions == 'pg_trgm'
+        fail_msg: "{{ result | to_json }}"
+      vars:
+        result: "{{ dict(state.results | map(attribute='item.key') | zip(state.results | map(attribute='stdout'))) }}"

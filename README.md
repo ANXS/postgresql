@@ -116,8 +116,8 @@ postgresql_database_extensions:
 # List of users to be created (optional)
 postgresql_users:
   - name: baz
-    pass: pass
-    encrypted: yes  # if password should be encrypted, postgresql >= 10 does only accepts encrypted passwords
+    password: secret    # optional; plain text, or a hash (SCRAM-SHA-256$... or md5...) which is stored as is.
+                        # The old key 'pass' is still accepted. 'encrypted' is no longer used and can be removed.
     state: "present"    # optional; one of 'present', 'absent'
 
 # List of schemas to be created (optional)
