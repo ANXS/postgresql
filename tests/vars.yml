@@ -17,13 +17,13 @@ postgresql_database_extensions:
       - pg_trgm
 
 postgresql_users:
+  # 'password' holding a hash: stored as is. Plain text: baz-secret (checked by molecule/default/verify.yml)
   - name: baz
-    pass: SCRAM-SHA-256$4096:En1EXwWCRrgFjvDuZ3m5WQ==$Bt4eGQmfMdiTeuz3ZArSBN4XOq+r4VRKW1HZIyxbhUo=:PMAr9udG0/5+5c+36BDO37XFgr/jMDoulhYVwy3haXc=
-    encrypted: yes
+    password: SCRAM-SHA-256$4096:IgSDMD0xVngiy/e21CljIw==$P3ExjkKH47hcGCZR138zCdeBpmYswixW9b38mzj/qZ8=:0vAYBunsb0Exd1SEnWzlJJyy7eQCwEtOcITkvFgibdg=
 
+  # 'pass' is the old key, still accepted
   - name: zab
-    pass: SCRAM-SHA-256$4096:En1EXwWCRrgFjvDuZ3m5WQ==$Bt4eGQmfMdiTeuz3ZArSBN4XOq+r4VRKW1HZIyxbhUo=:PMAr9udG0/5+5c+36BDO37XFgr/jMDoulhYVwy3haXc=
-    encrypted: yes
+    pass: zab-secret
 
   - name: foo
     state: absent

@@ -8,10 +8,9 @@
 - name: PostgreSQL | Ensure users exist with role attributes (idempotent)
   community.postgresql.postgresql_user:
     name: "{{ item.name }}"
-    # If plain-text password, DO NOT set 'encrypted: true'
-    password: "{{ item.password | default(omit) }}"
-    # Only include this if the password is already hashed (md5... or SCRAM-SHA-256$...)
-    # encrypted: true
+    # Plain-text or already hashed (md5... or SCRAM-SHA-256$...): PostgreSQL stores a hash as is.
+    # 'pass' is the key documented before 'password': still accepted so existing inventories keep working.
+    password: "{{ item.password | default(item.pass) | default(omit) }}"
     role_attr_flags: "{{ item.role_attr_flags | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     no_password_changes: "{{ item.no_password_changes | default(omit) }}"
